@@ -55,6 +55,11 @@ DiscordToMinecraftAllRolesSeparator: " | "
 DiscordToMinecraftMessageReplyFormat: " (replying to %name%)"
 # DiscordToMinecraftMessageReplyMaxLength: max characters of the replied message in %reply%; line breaks become spaces, longer text ends with "…" and shows in full on hover, 0 for no limit
 DiscordToMinecraftMessageReplyMaxLength: 30
+# DiscordToMinecraftMessageMaxLines: max lines shown for a Discord message, extra lines are cut with "…", 0 for no limit
+# DiscordToMinecraftMessageMaxLength: max characters per line, longer lines are cut with "…", 0 for no limit
+# When anything is cut, the full message shows on hover; consecutive blank lines count as one line break
+DiscordToMinecraftMessageMaxLines: 3
+DiscordToMinecraftMessageMaxLength: 30
 
 # Minecraft -> Discord message
 #

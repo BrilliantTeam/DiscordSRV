@@ -61,7 +61,7 @@ public class DiscordFormatUtil {
 
     private static final Pattern MASKED_LINK = Pattern.compile("\\[([^\\[\\]\\n]+)]\\((https?://[^\\s()]+)\\)");
     private static final Pattern CHANNEL_LINK = Pattern.compile("https?://(?:(?:ptb|canary)\\.)?discord(?:app)?\\.com/channels/(?:\\d+|@me)/(\\d+)(/\\d+)?");
-    private static final Pattern URL = Pattern.compile("(?:(https?)://)?([-\\w_.]+\\.\\w{2,})(/\\S*)?");
+    public static final Pattern URL = Pattern.compile("(?:(https?)://)?([-\\w_.]+\\.\\w{2,})(/\\S*)?");
 
     private static final String CHANNEL_PREFIX = "#";
     private static final String NEWS_PREFIX = "📢";
@@ -96,7 +96,7 @@ public class DiscordFormatUtil {
 
     private static final char TOKEN_START = '';
     private static final char TOKEN_END = '';
-    private static final Pattern LINK_TOKEN = Pattern.compile(TOKEN_START + "(\\d+)" + TOKEN_END);
+    public static final Pattern LINK_TOKEN = Pattern.compile(TOKEN_START + "(\\d+)" + TOKEN_END);
     private static final Pattern LEFTOVER_TOKEN_CHARS = Pattern.compile(TOKEN_START + "\\d*|" + TOKEN_END);
     private static final AtomicLong LINK_IDS = new AtomicLong();
     private static final Cache<String, String[]> LINKS = CacheBuilder.newBuilder()

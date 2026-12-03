@@ -60,6 +60,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -393,7 +394,7 @@ public class DiscordChatListener extends ListenerAdapter {
         format = applyFormatting(format.replace("%reply%", REPLY_TOKEN), event, selectedRoles, emojiBehavior, hideEmoji);
 
         TextColor topRoleColor = TextColor.color(topRole != null && topRole.getColors().getPrimary() != null ? topRole.getColors().getPrimaryRaw() : DiscordUtil.DISCORD_DEFAULT_COLOR_RGB);
-        Component messageComponent = MessageUtil.toComponent(message);
+        Component messageComponent = compress(MessageUtil.toComponent(message));
         Component replyComponent = replyComponent(event.getMessage().getReferencedMessage());
 
         Component component;
@@ -404,7 +405,7 @@ public class DiscordChatListener extends ListenerAdapter {
                     .replaceText(
                             TextReplacementConfig.builder()
                                     .match(MESSAGE_MATTER)
-                                    .replacement(builder -> MessageUtil.toComponent(message))
+                                    .replacement(messageComponent)
                                     .build()
                     );
         } else {
@@ -442,7 +443,7 @@ public class DiscordChatListener extends ListenerAdapter {
     }
 
     private static Component toMinecraft(String content) {
-        return MessageUtil.reserializeToMinecraftBasedOnConfig(DiscordFormatUtil.convert(DiscordUtil.convertMentionsToNames(content.trim())));
+        return DiscordFormatUtil.linkify(MessageUtil.reserializeToMinecraftBasedOnConfig(DiscordFormatUtil.convert(DiscordUtil.convertMentionsToNames(content.trim()))));
     }
 
     private static final Pattern QUOTE_MARKER = Pattern.compile("(?m)^>{1,3} ");
@@ -456,10 +457,53 @@ public class DiscordChatListener extends ListenerAdapter {
         return PlainTextComponentSerializer.plainText().serialize(toMinecraft(stripReplyMarkdown(getRawContent(repliedMessage)))).trim();
     }
 
+    private static Component compress(Component message) {
+        String compressed = compressText(PlainTextComponentSerializer.plainText().serialize(message),
+                DiscordSRV.config().getIntElse("DiscordToMinecraftMessageMaxLines", 3),
+                DiscordSRV.config().getIntElse("DiscordToMinecraftMessageMaxLength", 30));
+        return compressed == null ? message : Component.text(compressed).hoverEvent(HoverEvent.showText(DiscordFormatUtil.linkify(withoutLinePrefix(message))));
+    }
+
+    private static Component withoutLinePrefix(Component message) {
+        String newline = "\n";
+        for (Map.Entry<Pattern, String> entry : DiscordSRV.getPlugin().getDiscordRegexes().entrySet()) {
+            newline = entry.getKey().matcher(newline).replaceAll(entry.getValue());
+        }
+        String prefix = MessageUtil.strip(newline).replaceFirst("^\\R", "");
+        if (prefix.isEmpty()) return message;
+        return message.replaceText(TextReplacementConfig.builder().match(Pattern.compile("^" + Pattern.quote(prefix), Pattern.MULTILINE)).replacement("").build());
+    }
+
+    private static final Pattern ATOMIC_TEXT = Pattern.compile(":[A-Za-z0-9_~]+:|\\[[^\\[\\]\\s]{1,32}]|\\{[^{}\\s]{1,64}}|%[^%\\s]{1,64}%|<[^<>\\s]{1,64}>|"
+            + DiscordFormatUtil.LINK_TOKEN.pattern() + "|" + DiscordFormatUtil.URL.pattern());
+
+    static String compressText(String plain, int maxLines, int maxLength) {
+        String[] lines = plain.trim().split("\\s*\\R\\s*");
+        boolean tooManyLines = maxLines > 0 && lines.length > maxLines;
+        boolean tooLong = maxLength > 0 && Arrays.stream(lines).anyMatch(line -> !shortenReply(line, maxLength).equals(line));
+        if (!tooManyLines && !tooLong) return null;
+        String[] shown = Arrays.stream(lines).limit(tooManyLines ? maxLines : lines.length).map(line -> shortenReply(line, maxLength)).toArray(String[]::new);
+        if (tooManyLines && !shown[shown.length - 1].endsWith("…")) shown[shown.length - 1] = ellipsis(shown[shown.length - 1]);
+        return String.join("\n", shown);
+    }
+
+    private static final Pattern ENDS_WITH_URL = Pattern.compile("(?:" + DiscordFormatUtil.URL.pattern() + ")$");
+
+    private static String ellipsis(String text) {
+        return text + (ENDS_WITH_URL.matcher(text).find() ? " …" : "…");
+    }
+
     static String shortenReply(String message, int max) {
         message = message.replaceAll("\\s*\\R\\s*", " ");
-        if (max <= 0 || message.codePointCount(0, message.length()) <= max) return message;
-        return message.substring(0, message.offsetByCodePoints(0, max)) + "…";
+        if (max <= 0) return message;
+        Matcher atomic = ATOMIC_TEXT.matcher(message);
+        int index = 0;
+        while (index < message.length()) {
+            if (max-- == 0) return ellipsis(message.substring(0, index));
+            atomic.region(index, message.length());
+            index = atomic.lookingAt() ? atomic.end() : message.offsetByCodePoints(index, 1);
+        }
+        return message;
     }
 
     private String applyFormatting(String format, MessageReceivedEvent event, List<Role> selectedRoles, String emojiBehavior, boolean hideEmoji) {
