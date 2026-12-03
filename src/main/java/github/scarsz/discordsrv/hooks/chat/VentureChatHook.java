@@ -25,6 +25,7 @@ import github.scarsz.discordsrv.Debug;
 import github.scarsz.discordsrv.DiscordSRV;
 import github.scarsz.discordsrv.api.events.VentureChatMessagePostProcessEvent;
 import github.scarsz.discordsrv.api.events.VentureChatMessagePreProcessEvent;
+import github.scarsz.discordsrv.listeners.DiscordChatListener;
 import github.scarsz.discordsrv.util.*;
 import mineverse.Aust1n46.chat.MineverseChat;
 import mineverse.Aust1n46.chat.api.MineverseChatPlayer;
@@ -240,9 +241,9 @@ public class VentureChatHook implements ChatHook {
     private static String[] describe(Message message) {
         if (message == null) return null;
         String name = message.getMember() != null ? message.getMember().getEffectiveName() : message.getAuthor().getEffectiveName();
-        String text = message.getContentDisplay();
-        if (StringUtils.isBlank(text)) text = message.getAttachments().stream().map(Message.Attachment::getFileName).collect(Collectors.joining(" "));
-        return new String[]{MessageUtil.strip(name), text.replace('\n', ' ')};
+        String text = MessageUtil.toLegacy(DiscordChatListener.toMinecraft(message));
+        if (StringUtils.isBlank(MessageUtil.strip(text))) text = message.getAttachments().stream().map(Message.Attachment::getFileName).collect(Collectors.joining(" "));
+        return new String[]{MessageUtil.strip(name), text};
     }
 
     @Override
@@ -253,7 +254,6 @@ public class VentureChatHook implements ChatHook {
     @Override
     public void broadcastMessageToChannel(String channel, Component component, Message source) {
         String[] discord = describe(source);
-        String[] reply = source != null ? describe(source.getReferencedMessage()) : null;
         ChatChannel chatChannel = ChatChannel.getChannel(channel); // case in-sensitive
         if (chatChannel == null) {
             DiscordSRV.debug(Debug.DISCORD_TO_MINECRAFT, "Attempted to broadcast message to channel \"" + channel + "\" but the channel doesn't exist (returned null); aborting message send");
@@ -282,7 +282,7 @@ public class VentureChatHook implements ChatHook {
         if (DiscordSRV.config().getBoolean("VentureChatBungee") && chatChannel.getBungee()) {
             String translatedMessage = MessageUtil.toLegacy(inlineLinkTargets(formatted));
             if (chatChannel.isFiltered()) translatedMessage = Format.FilterChat(translatedMessage);
-            MineverseChat.sendDiscordSRVPluginMessage(chatChannel.getName(), translatedMessage, discord, reply);
+            MineverseChat.sendDiscordSRVPluginMessage(chatChannel.getName(), translatedMessage, discord);
             DiscordSRV.debug(Debug.DISCORD_TO_MINECRAFT, "Sent a message to VentureChat via BungeeCord (channel: " + chatChannel.getName() + ")");
         } else {
             List<MineverseChatPlayer> playersToNotify = MineverseChat.onlinePlayers.stream()
@@ -298,7 +298,7 @@ public class VentureChatHook implements ChatHook {
 
                 String componentJson = GsonComponentSerializer.gson().serialize(playerComponent);
                 int hash = (playerMessage.replaceAll("(§([a-z0-9]))", "")).hashCode();
-                String json = discord == null ? "[\"\"," + componentJson + "]" : Chatreply.discord(componentJson, hash, discord[0], discord[1], reply);
+                String json = discord == null ? "[\"\"," + componentJson + "]" : Chatreply.discord(componentJson, hash, discord[0], discord[1]);
                 String finalJSON = Format.formatModerationGUI(json, player.getPlayer(), "Discord", chatChannel.getName(), hash);
                 PacketContainer packet = Format.createPacketPlayOutChat(finalJSON);
                 Format.sendPacketPlayOutChat(player.getPlayer(), packet);

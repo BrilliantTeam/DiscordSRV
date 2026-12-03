@@ -53,6 +53,8 @@ DiscordToMinecraftChatMessageFormat: "[<aqua>Discord</aqua> | %toprolecolor%%top
 DiscordToMinecraftChatMessageFormatNoRole: "[<aqua>Discord</aqua>] %name%%reply% » %message%"
 DiscordToMinecraftAllRolesSeparator: " | "
 DiscordToMinecraftMessageReplyFormat: " (replying to %name%)"
+# DiscordToMinecraftMessageReplyMaxLength: max characters of the replied message in %reply%; line breaks become spaces, longer text ends with "…" and shows in full on hover, 0 for no limit
+DiscordToMinecraftMessageReplyMaxLength: 30
 
 # Minecraft -> Discord message
 #

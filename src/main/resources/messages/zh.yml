@@ -52,6 +52,8 @@ DiscordToMinecraftChatMessageFormat: "[<aqua>Discord</aqua> | %toprolecolor%%top
 DiscordToMinecraftChatMessageFormatNoRole: "[<aqua>Discord</aqua>] %name%%reply% » %message%"
 DiscordToMinecraftAllRolesSeparator: " | "
 DiscordToMinecraftMessageReplyFormat: " (回覆 %name%)"
+# DiscordToMinecraftMessageReplyMaxLength: %reply% 裡被回覆訊息的最多字數，換行會變成空格，超過以「…」省略，滑鼠移上去顯示完整內容，0 為不限制
+DiscordToMinecraftMessageReplyMaxLength: 30
 
 # Minecraft -> Discord 訊息
 #

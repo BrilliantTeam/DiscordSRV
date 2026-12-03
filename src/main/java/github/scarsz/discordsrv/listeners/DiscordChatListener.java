@@ -40,6 +40,7 @@ import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextReplacementConfig;
+import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.Tag;
@@ -389,15 +390,17 @@ public class DiscordChatListener extends ListenerAdapter {
             boolean hideEmoji
     ) {
         boolean originalFormatIsLegacy = MessageUtil.isLegacy(format);
-        format = applyFormatting(format, event, selectedRoles, emojiBehavior, hideEmoji);
+        format = applyFormatting(format.replace("%reply%", REPLY_TOKEN), event, selectedRoles, emojiBehavior, hideEmoji);
 
         TextColor topRoleColor = TextColor.color(topRole != null && topRole.getColors().getPrimary() != null ? topRole.getColors().getPrimaryRaw() : DiscordUtil.DISCORD_DEFAULT_COLOR_RGB);
         Component messageComponent = MessageUtil.toComponent(message);
+        Component replyComponent = replyComponent(event.getMessage().getReferencedMessage());
 
         Component component;
         if (originalFormatIsLegacy) {
             format = format.replace("%toprolecolor%", LegacyComponentSerializer.SECTION_CHAR + topRoleColor.asHexString());
             component = MessageUtil.toComponent(format, true)
+                    .replaceText(TextReplacementConfig.builder().matchLiteral(REPLY_TOKEN).replacement(replyComponent).build())
                     .replaceText(
                             TextReplacementConfig.builder()
                                     .match(MESSAGE_MATTER)
@@ -410,17 +413,53 @@ public class DiscordChatListener extends ListenerAdapter {
 
             format = format
                     .replace("%toprolecolor%", "<toprolecolor>")
+                    .replace(REPLY_TOKEN, "<reply>")
                     .replace("%message%", "<message>");
             component = MiniMessage.miniMessage().deserialize(
                     format,
                     TagResolver.builder()
                             .tag("toprolecolor", Tag.styling(topRoleColor))
+                            .tag("reply", Tag.inserting(replyComponent))
                             .tag("message", Tag.inserting(messageComponent))
                             .build()
             );
         }
 
         return DiscordFormatUtil.linkify(component);
+    }
+
+    private static final String REPLY_TOKEN = "%replycomponent%";
+
+    private Component replyComponent(Message repliedMessage) {
+        if (repliedMessage == null) return Component.empty();
+        String format = LangUtil.Message.CHAT_TO_MINECRAFT_REPLY.toString();
+        return MessageUtil.toComponent(replaceReplyPlaceholders(format, repliedMessage), MessageUtil.isLegacy(format))
+                .hoverEvent(HoverEvent.showText(toMinecraft(stripReplyMarkdown(getRawContent(repliedMessage)))));
+    }
+
+    public static Component toMinecraft(Message message) {
+        return toMinecraft(getRawContent(message));
+    }
+
+    private static Component toMinecraft(String content) {
+        return MessageUtil.reserializeToMinecraftBasedOnConfig(DiscordFormatUtil.convert(DiscordUtil.convertMentionsToNames(content.trim())));
+    }
+
+    private static final Pattern QUOTE_MARKER = Pattern.compile("(?m)^>{1,3} ");
+    private static final Pattern SUBTEXT_LINE = Pattern.compile("(?m)^-# .*(\\R|$)");
+
+    static String stripReplyMarkdown(String content) {
+        return SUBTEXT_LINE.matcher(QUOTE_MARKER.matcher(content).replaceAll("")).replaceAll("");
+    }
+
+    private static String replyText(Message repliedMessage) {
+        return PlainTextComponentSerializer.plainText().serialize(toMinecraft(stripReplyMarkdown(getRawContent(repliedMessage)))).trim();
+    }
+
+    static String shortenReply(String message, int max) {
+        message = message.replaceAll("\\s*\\R\\s*", " ");
+        if (max <= 0 || message.codePointCount(0, message.length()) <= max) return message;
+        return message.substring(0, message.offsetByCodePoints(0, max)) + "…";
     }
 
     private String applyFormatting(String format, MessageReceivedEvent event, List<Role> selectedRoles, String emojiBehavior, boolean hideEmoji) {
@@ -474,10 +513,7 @@ public class DiscordChatListener extends ListenerAdapter {
         }
 
         boolean isLegacy = MessageUtil.isLegacy(format);
-        String message = DiscordFormatUtil.convert(getRawContent(repliedMessage));
-
-        Component reserialized = MessageUtil.reserializeToMinecraftBasedOnConfig(message);
-        message = MessageUtil.toPlain(reserialized, isLegacy);
+        String message = shortenReply(replyText(repliedMessage), DiscordSRV.config().getIntElse("DiscordToMinecraftMessageReplyMaxLength", 30));
         if (!isLegacy) message = MessageUtil.escapeMiniTokens(message);
 
         Function<String, String> escape = isLegacy
