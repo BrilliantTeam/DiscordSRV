@@ -86,6 +86,7 @@ DiscordToMinecraftMessageReplyFormat: " (antwoorden op %name%)"
 #
 MinecraftChatToDiscordMessageFormat: "**%primarygroup%** %displayname% » %message%"
 MinecraftChatToDiscordMessageFormatNoPrimaryGroup: "%displayname% » %message%"
+MinecraftChatToDiscordReplyFormat: "-# ┌ %sender%: %message%"
 
 # Chat kanaal plugin Bericht
 # Dit is een special bericht dat alleen gebruikt wordt als een ondersteud chat kanaal plugin 'hooked' is.

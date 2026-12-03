@@ -280,7 +280,7 @@ dependencies {
     compileOnly("com.github.ucchyocean.lc:LunaChat:3.0.16")
     compileOnly("com.nickuc.chat:nchat-api:5.6")
     compileOnly("com.palmergames.bukkit:TownyChat:0.45")
-    compileOnly("mineverse.aust1n46:venturechat:2.20.1")
+    compileOnly("mineverse.Aust1n46.chat:VentureChat:3.7.1") { isTransitive = false }
     compileOnly("com.comphenix.protocol:ProtocolLib:4.5.0")
 
     // vanish hooks

@@ -87,6 +87,7 @@ DiscordToMinecraftMessageReplyFormat: " (antworten auf %name%)"
 #
 MinecraftChatToDiscordMessageFormat: "**%primarygroup%** %displayname% » %message%"
 MinecraftChatToDiscordMessageFormatNoPrimaryGroup: "%displayname% » %message%"
+MinecraftChatToDiscordReplyFormat: "-# ┌ %sender%: %message%"
 
 # Discord -> Minecraft Nachrichten - Erweiterung mit Chat-Raum Plugins
 # Hiermit kann die Formatierung des Chats erweitert werden (benötigt unterstütztes Chat-Raum Plugin)

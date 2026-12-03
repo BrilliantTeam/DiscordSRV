@@ -83,6 +83,11 @@ DiscordToMinecraftMessageReplyFormat: " (回覆 %name%)"
 #
 MinecraftChatToDiscordMessageFormat: "**%primarygroup%** %displayname% » %message%"
 MinecraftChatToDiscordMessageFormatNoPrimaryGroup: "%displayname% » %message%"
+#
+# MinecraftChatToDiscordReplyFormat: VentureChat 回覆訊息時，加在訊息上方的引用行
+# %sender%: 被回覆的玩家名稱或 Discord 名稱，例如 jeb_
+# %message%: 被回覆的訊息內容（依 VentureChat 的 max-length 截短）
+MinecraftChatToDiscordReplyFormat: "-# ┌ %sender%：%message%"
 
 # 聊天頻道插件訊息
 # 當鉤取支援的聊天插件時, 該訊息會修改成和遊戲中相同，以包含和傳送訊息的頻道相關的資訊。

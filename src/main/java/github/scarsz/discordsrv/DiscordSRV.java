@@ -1828,6 +1828,8 @@ public class DiscordSRV extends JavaPlugin {
             processedMessage = discordMessagePattern;
         }
 
+        if (event != null) processedMessage = pluginHooks.stream().filter(hook -> hook instanceof ChatHook).map(hook -> ((ChatHook) hook).getReplyQuote(event)).collect(Collectors.joining()) + processedMessage;
+
         // Send the post process message event
         GameChatMessagePostProcessEvent postEvent = api.callEvent(new GameChatMessagePostProcessEvent(channel, processedMessage, player, preEvent.isCancelled(), event));
         if (postEvent.isCancelled()) {
@@ -1883,6 +1885,10 @@ public class DiscordSRV extends JavaPlugin {
     }
 
     public void broadcastMessageToMinecraftServer(String channel, Component message, User author) {
+        broadcastMessageToMinecraftServer(channel, message, author, null);
+    }
+
+    public void broadcastMessageToMinecraftServer(String channel, Component message, User author, net.dv8tion.jda.api.entities.Message source) {
         ChatHook chatHook = pluginHooks.stream()
                 .filter(hook -> hook instanceof ChatHook)
                 .map(hook -> (ChatHook) hook)
@@ -1897,7 +1903,7 @@ public class DiscordSRV extends JavaPlugin {
             MessageUtil.sendMessage(preBroadcastEvent.getRecipients(), message);
             PlayerUtil.notifyPlayersOfMentions(null, MessageUtil.toLegacy(message));
         } else {
-            chatHook.broadcastMessageToChannel(channel, message);
+            chatHook.broadcastMessageToChannel(channel, message, source);
 
             // hacky fix to avoid api breakage :/
             message = message.replaceText(TextReplacementConfig.builder()

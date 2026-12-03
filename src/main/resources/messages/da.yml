@@ -84,6 +84,7 @@ DiscordToMinecraftMessageReplyFormat: " (svarer %name%)"
 #
 MinecraftChatToDiscordMessageFormat: "**%primarygroup%** %displayname% » %message%"
 MinecraftChatToDiscordMessageFormatNoPrimaryGroup: "%displayname% » %message%"
+MinecraftChatToDiscordReplyFormat: "-# ┌ %sender%: %message%"
 
 # Chat kanal plugin besked
 # Dette er en speciel besked, der kun bruges, når et understøttet chatkanalplugin er tilsluttet

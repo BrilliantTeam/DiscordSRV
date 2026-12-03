@@ -84,6 +84,7 @@ DiscordToMinecraftMessageReplyFormat: " (отвечая на %name%)"
 #
 MinecraftChatToDiscordMessageFormat: "**%primarygroup%** %displayname% » %message%"
 MinecraftChatToDiscordMessageFormatNoPrimaryGroup: "%displayname% » %message%"
+MinecraftChatToDiscordReplyFormat: "-# ┌ %sender%: %message%"
 
 # Плагіни для обробки каналу чату
 # Це спеціальне повідомлення, яке використовується тільки тоді, коли підключений підтримуваний плагін каналу чату

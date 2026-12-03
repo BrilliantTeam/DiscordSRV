@@ -84,6 +84,7 @@ DiscordToMinecraftMessageReplyFormat: " (odpowiadając na %name%)"
 #
 MinecraftChatToDiscordMessageFormat: "**%primarygroup%** %displayname% » %message%"
 MinecraftChatToDiscordMessageFormatNoPrimaryGroup: "%displayname% » %message%"
+MinecraftChatToDiscordReplyFormat: "-# ┌ %sender%: %message%"
 
 # Wiadomość wtyczki kanału czatu
 # To jest specjalna wiadomość, która jest używana tylko wtedy, gdy podłączona jest obsługiwana wtyczka kanału czatu

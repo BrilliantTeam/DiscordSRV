@@ -30,8 +30,10 @@ import mineverse.Aust1n46.chat.MineverseChat;
 import mineverse.Aust1n46.chat.api.MineverseChatPlayer;
 import mineverse.Aust1n46.chat.api.events.VentureChatEvent;
 import mineverse.Aust1n46.chat.channel.ChatChannel;
+import mineverse.Aust1n46.chat.command.chat.Chatreply;
 import mineverse.Aust1n46.chat.utilities.Format;
 import net.dv8tion.jda.api.Permission;
+import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import net.kyori.adventure.text.Component;
@@ -44,6 +46,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.plugin.Plugin;
@@ -159,6 +162,7 @@ public class VentureChatHook implements ChatHook {
         discordMessage = discordMessage
                 .replace("%displayname%", displayName)
                 .replace("%message%", message);
+        String quote = getReplyQuote(event);
 
         if (!reserializer) discordMessage = MessageUtil.strip(discordMessage);
 
@@ -169,7 +173,7 @@ public class VentureChatHook implements ChatHook {
             message = message.replace("@", "@\u200B"); // zero-width space
         }
 
-        VentureChatMessagePostProcessEvent postEvent = DiscordSRV.api.callEvent(new VentureChatMessagePostProcessEvent(channel, discordMessage, event, preEvent.isCancelled()));
+        VentureChatMessagePostProcessEvent postEvent = DiscordSRV.api.callEvent(new VentureChatMessagePostProcessEvent(channel, quote + discordMessage, event, preEvent.isCancelled()));
         if (postEvent.isCancelled()) {
             DiscordSRV.debug(Debug.MINECRAFT_TO_DISCORD, "VentureChatMessagePostProcessEvent was cancelled, message send aborted");
             return;
@@ -201,6 +205,7 @@ public class VentureChatHook implements ChatHook {
             if (!reserializer) message = MessageUtil.strip(message);
 
             if (DiscordSRV.config().getBoolean("DiscordChatChannelTranslateMentions")) message = DiscordUtil.convertMentionsFromNames(message, DiscordSRV.getPlugin().getMainGuild());
+            message = quote + message;
 
             String webhookUsername = DiscordSRV.config().getString("Experiment_WebhookChatMessageUsernameFormat")
                     .replaceAll("(?:%displayname%)|(?:%username%)", username);
@@ -220,7 +225,35 @@ public class VentureChatHook implements ChatHook {
     }
 
     @Override
+    public String getReplyQuote(Event event) {
+        String[] reply = event instanceof VentureChatEvent ? ((VentureChatEvent) event).getReply() : null;
+        if (reply == null) return "";
+        return LangUtil.Message.CHAT_TO_DISCORD_REPLY.toString()
+                .replace("%sender%", escapeDiscord(MessageUtil.strip(reply.length > 2 ? reply[2] : reply[0])))
+                .replace("%message%", escapeDiscord(Chatreply.preview(reply[1]))) + "\n";
+    }
+
+    private static String escapeDiscord(String text) {
+        return DiscordUtil.escapeMarkdown(text).replace("@", "@\u200B");
+    }
+
+    private static String[] describe(Message message) {
+        if (message == null) return null;
+        String name = message.getMember() != null ? message.getMember().getEffectiveName() : message.getAuthor().getEffectiveName();
+        String text = message.getContentDisplay();
+        if (StringUtils.isBlank(text)) text = message.getAttachments().stream().map(Message.Attachment::getFileName).collect(Collectors.joining(" "));
+        return new String[]{MessageUtil.strip(name), text.replace('\n', ' ')};
+    }
+
+    @Override
     public void broadcastMessageToChannel(String channel, Component component) {
+        broadcastMessageToChannel(channel, component, null);
+    }
+
+    @Override
+    public void broadcastMessageToChannel(String channel, Component component, Message source) {
+        String[] discord = describe(source);
+        String[] reply = source != null ? describe(source.getReferencedMessage()) : null;
         ChatChannel chatChannel = ChatChannel.getChannel(channel); // case in-sensitive
         if (chatChannel == null) {
             DiscordSRV.debug(Debug.DISCORD_TO_MINECRAFT, "Attempted to broadcast message to channel \"" + channel + "\" but the channel doesn't exist (returned null); aborting message send");
@@ -249,7 +282,7 @@ public class VentureChatHook implements ChatHook {
         if (DiscordSRV.config().getBoolean("VentureChatBungee") && chatChannel.getBungee()) {
             String translatedMessage = MessageUtil.toLegacy(inlineLinkTargets(formatted));
             if (chatChannel.isFiltered()) translatedMessage = Format.FilterChat(translatedMessage);
-            MineverseChat.sendDiscordSRVPluginMessage(chatChannel.getName(), translatedMessage);
+            MineverseChat.sendDiscordSRVPluginMessage(chatChannel.getName(), translatedMessage, discord, reply);
             DiscordSRV.debug(Debug.DISCORD_TO_MINECRAFT, "Sent a message to VentureChat via BungeeCord (channel: " + chatChannel.getName() + ")");
         } else {
             List<MineverseChatPlayer> playersToNotify = MineverseChat.onlinePlayers.stream()
@@ -263,8 +296,9 @@ public class VentureChatHook implements ChatHook {
                         ? formatted.replaceText(TextReplacementConfig.builder().match(ANY_TEXT).replacement((match, builder) -> builder.content(Format.FilterChat(match.group()))).build())
                         : formatted;
 
-                String json = "[\"\"," + GsonComponentSerializer.gson().serialize(playerComponent) + "]";
+                String componentJson = GsonComponentSerializer.gson().serialize(playerComponent);
                 int hash = (playerMessage.replaceAll("(§([a-z0-9]))", "")).hashCode();
+                String json = discord == null ? "[\"\"," + componentJson + "]" : Chatreply.discord(componentJson, hash, discord[0], discord[1], reply);
                 String finalJSON = Format.formatModerationGUI(json, player.getPlayer(), "Discord", chatChannel.getName(), hash);
                 PacketContainer packet = Format.createPacketPlayOutChat(finalJSON);
                 Format.sendPacketPlayOutChat(player.getPlayer(), packet);

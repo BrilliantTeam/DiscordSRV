@@ -22,7 +22,9 @@ package github.scarsz.discordsrv.hooks.chat;
 
 import github.scarsz.discordsrv.hooks.PluginHook;
 import github.scarsz.discordsrv.util.MessageUtil;
+import net.dv8tion.jda.api.entities.Message;
 import net.kyori.adventure.text.Component;
+import org.bukkit.event.Event;
 
 public interface ChatHook extends PluginHook {
 
@@ -33,6 +35,14 @@ public interface ChatHook extends PluginHook {
 
     default void broadcastMessageToChannel(String channel, Component message) {
         broadcastMessageToChannel(channel, MessageUtil.toLegacy(message));
+    }
+
+    default void broadcastMessageToChannel(String channel, Component message, Message source) {
+        broadcastMessageToChannel(channel, message);
+    }
+
+    default String getReplyQuote(Event event) {
+        return "";
     }
 
 }
