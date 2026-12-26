@@ -20,6 +20,8 @@
 
 package github.scarsz.discordsrv.util;
 
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import github.scarsz.discordsrv.Debug;
 import github.scarsz.discordsrv.DiscordSRV;
 import net.dv8tion.jda.api.Permission;
@@ -27,6 +29,7 @@ import net.dv8tion.jda.api.entities.*;
 import net.dv8tion.jda.api.entities.channel.concrete.*;
 import net.dv8tion.jda.api.entities.channel.middleman.*;
 import net.dv8tion.jda.api.components.actionrow.ActionRow;
+import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.utils.messages.MessageRequest;
 import okhttp3.*;
 import org.apache.commons.io.IOUtils;
@@ -40,8 +43,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -49,8 +54,31 @@ public class WebhookUtil {
 
     private static final Predicate<Webhook> LEGACY = hook -> hook.getName().endsWith("#1") || hook.getName().endsWith("#2");
     private static final ThreadLocal<Delivery> DELIVERY = new ThreadLocal<>();
-    private static final Pattern ITEM_MARKER = Pattern.compile("<ICD=\\d+\\\\?>");
+    private static final Pattern ITEM_MARKER = Pattern.compile("<ICD=(\\d+)\\\\?>");
+    private static final Cache<String, Boolean> THREAD_ITEMS = CacheBuilder.newBuilder().expireAfterWrite(10, TimeUnit.MINUTES).build();
+    private static final Cache<String, String> THREADS_BY_MESSAGE = CacheBuilder.newBuilder().expireAfterWrite(1, TimeUnit.HOURS).build();
     private static boolean loggedBannedWords = false;
+
+    /**
+     * Remember the thread of a message with items delivered by this server so that it can be edited
+     *
+     * @return true if the message is in a thread and has items delivered by this server
+     */
+    public static boolean trackThreadMessage(MessageReceivedEvent event) {
+        if (!event.isWebhookMessage() || !event.getChannelType().isThread()) return false;
+        String threadId = event.getChannel().getId();
+        Matcher items = ITEM_MARKER.matcher(event.getMessage().getContentRaw());
+        while (items.find()) {
+            if (THREAD_ITEMS.getIfPresent(threadId + "/" + items.group(1)) == null) continue;
+            THREADS_BY_MESSAGE.put(event.getMessageId(), threadId);
+            return true;
+        }
+        return false;
+    }
+
+    public static String stripItemMarkers(String message) {
+        return ITEM_MARKER.matcher(message).replaceAll("");
+    }
 
     private static class Delivery {
         private final String threadId;
@@ -170,7 +198,6 @@ public class WebhookUtil {
             chatMessage = DiscordUtil.translateEmotes(chatMessage, channel.getGuild());
             username = PlaceholderUtil.replacePlaceholdersToDiscord(username, player);
             username = MessageUtil.strip(username);
-            if (delivery != null && delivery.threadId != null) chatMessage = ITEM_MARKER.matcher(chatMessage).replaceAll("");
 
             for (Map.Entry<Pattern, String> entry : DiscordSRV.getPlugin().getGameRegexes().entrySet()) {
                 username = entry.getKey().matcher(username).replaceAll(entry.getValue());
@@ -314,8 +341,14 @@ public class WebhookUtil {
 
         if (editMessageId != null) {
             webhookUrlForChannel += "/messages/" + editMessageId;
+            String threadId = THREADS_BY_MESSAGE.getIfPresent(editMessageId);
+            if (threadId != null) webhookUrlForChannel += "?thread_id=" + threadId;
         }
         if (delivery != null) {
+            if (delivery.threadId != null && message != null) {
+                Matcher items = ITEM_MARKER.matcher(message);
+                while (items.find()) THREAD_ITEMS.put(delivery.threadId + "/" + items.group(1), true);
+            }
             webhookUrlForChannel += "?wait=true" + (delivery.threadId != null ? "&thread_id=" + delivery.threadId : "");
         }
         String webhookUrl = webhookUrlForChannel;

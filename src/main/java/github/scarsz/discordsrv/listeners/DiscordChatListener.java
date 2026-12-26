@@ -76,7 +76,7 @@ public class DiscordChatListener extends ListenerAdapter {
         if ((event.getMember() == null && !event.isWebhookMessage()) || DiscordUtil.getJda() == null || event.getAuthor().equals(DiscordUtil.getJda().getSelfUser()))
             return;
 
-        if (thread && !isThreadOwnerOnline(event)) return;
+        if (thread && !isThreadMemberOnline(event)) return;
 
         // block webhooks
         if (!thread && event.isWebhookMessage()) {
@@ -109,7 +109,7 @@ public class DiscordChatListener extends ListenerAdapter {
 
         // sanity & intention checks
         String message = getRawContent(event.getMessage());
-        if (thread && event.isWebhookMessage()) message = stripReplyMarkdown(message).trim();
+        if (thread && event.isWebhookMessage()) message = WebhookUtil.stripItemMarkers(stripReplyMarkdown(message)).trim();
         List<Message.Attachment> attachments = getAttachments(event.getMessage());
         List<StickerItem> stickers = getStickers(event.getMessage());
         if (StringUtils.isBlank(message) && attachments.isEmpty() && stickers.isEmpty()) return;
@@ -304,13 +304,15 @@ public class DiscordChatListener extends ListenerAdapter {
         );
     }
 
-    private static boolean isThreadOwnerOnline(MessageReceivedEvent event) {
+    private static boolean isThreadMemberOnline(MessageReceivedEvent event) {
         if (event.getAuthor().isBot() && !event.isWebhookMessage()) return false;
         if (!PluginUtil.pluginHookIsEnabled("VentureChat")) return false;
         String gameChannel = DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(DiscordUtil.getTextChannel(event.getChannel()));
-        if (gameChannel == null) return false;
-        UUID owner = VentureChatThreads.findOwner(event.getChannel().getId());
-        return owner != null && Bukkit.getPlayer(owner) != null;
+        if (gameChannel == null || !VentureChatThreads.isEnabled(gameChannel)) return false;
+        String threadId = event.getChannel().getId();
+        UUID author = event.isWebhookMessage() ? null : DiscordSRV.getPlugin().getAccountLinkManager().getUuid(event.getAuthor().getId());
+        if (author != null) VentureChatThreads.addMember(threadId, author);
+        return VentureChatThreads.findMembers(threadId).stream().anyMatch(member -> Bukkit.getPlayer(member) != null);
     }
 
     private boolean handleMessageAddons(MessageReceivedEvent event, DiscordGuildMessagePreProcessEvent preEvent, List<Role> selectedRoles, Role topRole, String url) {

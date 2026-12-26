@@ -23,6 +23,7 @@ package github.scarsz.discordsrv.hooks.chat;
 import github.scarsz.discordsrv.DiscordSRV;
 import github.scarsz.discordsrv.objects.managers.AccountLinkManager;
 import github.scarsz.discordsrv.objects.managers.link.JdbcAccountLinkManager;
+import mineverse.Aust1n46.chat.channel.ChatChannel;
 import net.dv8tion.jda.api.utils.TimeUtil;
 import org.apache.commons.lang3.StringUtils;
 
@@ -30,6 +31,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
@@ -52,14 +55,24 @@ public class VentureChatThreads {
                         + " (thread_id bigint not null primary key, hash int not null, uuid varchar(36) not null, index threads_hash_index (hash))")) {
                     statement.executeUpdate();
                 }
-                try (PreparedStatement statement = connection.prepareStatement("delete from " + table() + " where thread_id < ?")) {
-                    statement.setLong(1, TimeUtil.getDiscordTimestamp(System.currentTimeMillis() - KEEP_MILLIS));
+                try (PreparedStatement statement = connection.prepareStatement("create table if not exists " + membersTable()
+                        + " (thread_id bigint not null, uuid varchar(36) not null, primary key (thread_id, uuid))")) {
                     statement.executeUpdate();
+                }
+                for (String table : new String[]{table(), membersTable()}) {
+                    try (PreparedStatement statement = connection.prepareStatement("delete from " + table + " where thread_id < ?")) {
+                        statement.setLong(1, TimeUtil.getDiscordTimestamp(System.currentTimeMillis() - KEEP_MILLIS));
+                        statement.executeUpdate();
+                    }
                 }
                 initialized = true;
             }
         }
         return connection;
+    }
+
+    private static String membersTable() {
+        return table() + "_members";
     }
 
     private static String table() {
@@ -108,16 +121,33 @@ public class VentureChatThreads {
         }
     }
 
-    public static UUID findOwner(String threadId) {
-        try (PreparedStatement statement = connection().prepareStatement("select uuid from " + table() + " where thread_id = ?")) {
+    public static boolean isEnabled(String gameChannel) {
+        ChatChannel channel = ChatChannel.getChannel(gameChannel);
+        return channel != null && channel.hasDiscordThread();
+    }
+
+    public static void addMember(String threadId, UUID member) {
+        try (PreparedStatement statement = connection().prepareStatement("insert ignore into " + membersTable() + " (thread_id, uuid) values (?, ?)")) {
             statement.setLong(1, Long.parseLong(threadId));
+            statement.setString(2, member.toString());
+            statement.executeUpdate();
+        } catch (SQLException e) {
+            DiscordSRV.error("Failed to add a member to a VentureChat thread", e);
+        }
+    }
+
+    public static Set<UUID> findMembers(String threadId) {
+        Set<UUID> members = new HashSet<>();
+        try (PreparedStatement statement = connection().prepareStatement("select uuid from " + table() + " where thread_id = ? union select uuid from " + membersTable() + " where thread_id = ?")) {
+            statement.setLong(1, Long.parseLong(threadId));
+            statement.setLong(2, Long.parseLong(threadId));
             try (ResultSet result = statement.executeQuery()) {
-                return result.next() ? UUID.fromString(result.getString(1)) : null;
+                while (result.next()) members.add(UUID.fromString(result.getString(1)));
             }
         } catch (SQLException e) {
-            DiscordSRV.error("Failed to find the owner of a VentureChat thread", e);
-            return null;
+            DiscordSRV.error("Failed to find the members of a VentureChat thread", e);
         }
+        return members;
     }
 
 }

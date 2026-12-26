@@ -57,6 +57,7 @@ import org.json.JSONObject;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -254,12 +255,9 @@ public class VentureChatHook implements ChatHook {
             event.failed();
             return;
         }
+        VentureChatThreads.addMember(threadId, player.getUniqueId());
         WebhookUtil.withDelivery(threadId, delivered -> {
-            if (delivered == null) {
-                event.failed();
-            } else if (!player.getUniqueId().equals(VentureChatThreads.findOwner(threadId))) {
-                event.sent();
-            }
+            if (delivered == null) event.failed();
         }, () -> DiscordSRV.getPlugin().processChatMessage(player, event.getChat(), event.getChannel().getName(), false, event));
     }
 
@@ -299,7 +297,7 @@ public class VentureChatHook implements ChatHook {
             return;
         }
         boolean thread = source != null && source.getChannelType().isThread();
-        UUID owner = thread ? VentureChatThreads.findOwner(source.getChannelId()) : null;
+        Set<UUID> members = thread ? VentureChatThreads.findMembers(source.getChannelId()) : null;
         String legacy = MessageUtil.toLegacy(component);
 
         String channelColor = null;
@@ -327,7 +325,7 @@ public class VentureChatHook implements ChatHook {
             DiscordSRV.debug(Debug.DISCORD_TO_MINECRAFT, "Sent a message to VentureChat via BungeeCord (channel: " + chatChannel.getName() + ")");
         } else {
             List<MineverseChatPlayer> playersToNotify = MineverseChat.onlinePlayers.stream()
-                    .filter(p -> thread ? p.getUUID().equals(owner) : p.getListening().contains(chatChannel.getName()))
+                    .filter(p -> thread ? members.contains(p.getUUID()) : p.getListening().contains(chatChannel.getName()))
                     .filter(p -> !chatChannel.hasPermission() || p.getPlayer().hasPermission(chatChannel.getPermission()))
                     .collect(Collectors.toList());
             for (MineverseChatPlayer player : playersToNotify) {

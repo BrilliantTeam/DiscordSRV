@@ -22,11 +22,14 @@ package github.scarsz.discordsrv.compat;
 
 import github.scarsz.discordsrv.api.events.AchievementMessagePostProcessEvent;
 import github.scarsz.discordsrv.api.events.DeathMessagePostProcessEvent;
+import github.scarsz.discordsrv.util.DiscordUtil;
+import github.scarsz.discordsrv.util.WebhookUtil;
 import net.dv8tion.jda.api.components.actionrow.ActionRow;
 import net.dv8tion.jda.api.components.actionrow.ActionRowChildComponent;
 import net.dv8tion.jda.api.components.attribute.ICustomId;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
+import net.dv8tion.jda.api.entities.channel.ChannelType;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.interactions.commands.Command;
@@ -87,7 +90,12 @@ public final class Jda4Bridge {
 
     @Redirect(owner = MessageReceivedEvent.class, name = "getTextChannel")
     public static TextChannel getTextChannel(MessageReceivedEvent event) {
-        return event.getChannel().asTextChannel();
+        return event.getChannelType().isThread() ? DiscordUtil.getTextChannel(event.getChannel()) : event.getChannel().asTextChannel();
+    }
+
+    @Redirect(owner = MessageReceivedEvent.class, name = "getChannelType")
+    public static ChannelType getChannelType(MessageReceivedEvent event) {
+        return WebhookUtil.trackThreadMessage(event) ? ChannelType.TEXT : event.getChannelType();
     }
 
     @Redirect(owner = Message.class, name = "getMentionedUsers")
