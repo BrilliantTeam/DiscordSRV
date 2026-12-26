@@ -109,7 +109,9 @@ public class DiscordChatListener extends ListenerAdapter {
 
         // sanity & intention checks
         String message = getRawContent(event.getMessage());
-        if (thread && event.isWebhookMessage()) message = WebhookUtil.stripItemMarkers(stripReplyMarkdown(message)).trim();
+        if (thread && event.isWebhookMessage()) message = stripReplyMarkdown(message).trim();
+        Component itemMessage = thread && event.isWebhookMessage() ? VentureChatThreads.findItemMessage(event.getChannel().getId(), event.getMessage().getContentRaw()) : null;
+        if (itemMessage != null) message = ITEM_MESSAGE_TOKEN;
         List<Message.Attachment> attachments = getAttachments(event.getMessage());
         List<StickerItem> stickers = getStickers(event.getMessage());
         if (StringUtils.isBlank(message) && attachments.isEmpty() && stickers.isEmpty()) return;
@@ -296,9 +298,12 @@ public class DiscordChatListener extends ListenerAdapter {
                     dynmapHook.broadcastMessageToDynmap(nameFormat, chatFormat);
         });
 
+        Component minecraftMessage = postEvent.getMinecraftMessage();
+        if (itemMessage != null) minecraftMessage = minecraftMessage.replaceText(TextReplacementConfig.builder().matchLiteral(ITEM_MESSAGE_TOKEN).replacement(itemMessage).build());
+
         DiscordSRV.getPlugin().broadcastMessageToMinecraftServer(
                 DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(DiscordUtil.getTextChannel(event.getChannel())),
-                postEvent.getMinecraftMessage(),
+                minecraftMessage,
                 event.getAuthor(),
                 event.getMessage()
         );
@@ -342,7 +347,7 @@ public class DiscordChatListener extends ListenerAdapter {
 
     private static String getRawContent(Message message) {
         StringJoiner joiner = new StringJoiner("\n");
-        addText(joiner, message.getContentRaw(), message.getComponentTree().findAll(TextDisplay.class));
+        addText(joiner, WebhookUtil.stripItemMarkers(message.getContentRaw()), message.getComponentTree().findAll(TextDisplay.class));
 
         MessagePoll poll = message.getPoll();
         if (poll != null) {
@@ -478,6 +483,7 @@ public class DiscordChatListener extends ListenerAdapter {
         return DiscordFormatUtil.linkify(MessageUtil.reserializeToMinecraftBasedOnConfig(DiscordFormatUtil.convert(DiscordUtil.convertMentionsToNames(content.trim()))));
     }
 
+    private static final String ITEM_MESSAGE_TOKEN = "ThreadItemMessage";
     private static final Pattern QUOTE_MARKER = Pattern.compile("(?m)^>{1,3} ");
     private static final Pattern SUBTEXT_LINE = Pattern.compile("(?m)^-# .*(\\R|$)");
 

@@ -76,6 +76,11 @@ public class WebhookUtil {
         return false;
     }
 
+    public static String findItemMarker(String message) {
+        Matcher items = ITEM_MARKER.matcher(message);
+        return items.find() ? items.group(1) : null;
+    }
+
     public static String stripItemMarkers(String message) {
         return ITEM_MARKER.matcher(message).replaceAll("");
     }
@@ -83,11 +88,13 @@ public class WebhookUtil {
     private static class Delivery {
         private final String threadId;
         private final Consumer<JSONObject> callback;
+        private final Consumer<String> items;
         private boolean used;
 
-        private Delivery(String threadId, Consumer<JSONObject> callback) {
+        private Delivery(String threadId, Consumer<JSONObject> callback, Consumer<String> items) {
             this.threadId = threadId;
             this.callback = callback;
+            this.items = items;
         }
     }
 
@@ -98,8 +105,8 @@ public class WebhookUtil {
      * @param threadId the thread to deliver to, null for the channel itself
      * @param callback receives the created message, null if the delivery failed
      */
-    public static void withDelivery(String threadId, Consumer<JSONObject> callback, Runnable action) {
-        Delivery delivery = new Delivery(threadId, callback);
+    public static void withDelivery(String threadId, Consumer<JSONObject> callback, Consumer<String> items, Runnable action) {
+        Delivery delivery = new Delivery(threadId, callback, items);
         DELIVERY.set(delivery);
         try {
             action.run();
@@ -347,7 +354,10 @@ public class WebhookUtil {
         if (delivery != null) {
             if (delivery.threadId != null && message != null) {
                 Matcher items = ITEM_MARKER.matcher(message);
-                while (items.find()) THREAD_ITEMS.put(delivery.threadId + "/" + items.group(1), true);
+                while (items.find()) {
+                    THREAD_ITEMS.put(delivery.threadId + "/" + items.group(1), true);
+                    delivery.items.accept(items.group(1));
+                }
             }
             webhookUrlForChannel += "?wait=true" + (delivery.threadId != null ? "&thread_id=" + delivery.threadId : "");
         }

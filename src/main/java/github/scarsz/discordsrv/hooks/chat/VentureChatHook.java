@@ -102,7 +102,7 @@ public class VentureChatHook implements ChatHook {
                 // these events are never cancelled
                 Runnable send = () -> DiscordSRV.getPlugin().processChatMessage(player, event.getChat(), event.getChannel().getName(), false, event);
                 if (chatChannel.hasDiscordThread()) {
-                    WebhookUtil.withDelivery(null, delivered -> openThread(delivered, event.getChannel(), event.getHash(), player.getUniqueId()), send);
+                    WebhookUtil.withDelivery(null, delivered -> openThread(delivered, event.getChannel(), event.getHash(), player.getUniqueId()), null, send);
                 } else {
                     send.run();
                 }
@@ -258,7 +258,7 @@ public class VentureChatHook implements ChatHook {
         VentureChatThreads.addMember(threadId, player.getUniqueId());
         WebhookUtil.withDelivery(threadId, delivered -> {
             if (delivered == null) event.failed();
-        }, () -> DiscordSRV.getPlugin().processChatMessage(player, event.getChat(), event.getChannel().getName(), false, event));
+        }, item -> VentureChatThreads.saveItem(threadId, item, event.getChat()), () -> DiscordSRV.getPlugin().processChatMessage(player, event.getChat(), event.getChannel().getName(), false, event));
     }
 
     @Override

@@ -23,10 +23,17 @@ package github.scarsz.discordsrv.hooks.chat;
 import github.scarsz.discordsrv.DiscordSRV;
 import github.scarsz.discordsrv.objects.managers.AccountLinkManager;
 import github.scarsz.discordsrv.objects.managers.link.JdbcAccountLinkManager;
+import github.scarsz.discordsrv.util.DiscordFormatUtil;
+import github.scarsz.discordsrv.util.MessageUtil;
+import github.scarsz.discordsrv.util.WebhookUtil;
 import mineverse.Aust1n46.chat.channel.ChatChannel;
+import mineverse.Aust1n46.chat.command.chat.Chatreply;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.HoverEvent;
 import net.dv8tion.jda.api.utils.TimeUtil;
 import org.apache.commons.lang3.StringUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -59,7 +66,11 @@ public class VentureChatThreads {
                         + " (thread_id bigint not null, uuid varchar(36) not null, primary key (thread_id, uuid))")) {
                     statement.executeUpdate();
                 }
-                for (String table : new String[]{table(), membersTable()}) {
+                try (PreparedStatement statement = connection.prepareStatement("create table if not exists " + itemsTable()
+                        + " (thread_id bigint not null, item int not null, chat blob not null, primary key (thread_id, item))")) {
+                    statement.executeUpdate();
+                }
+                for (String table : new String[]{table(), membersTable(), itemsTable()}) {
                     try (PreparedStatement statement = connection.prepareStatement("delete from " + table + " where thread_id < ?")) {
                         statement.setLong(1, TimeUtil.getDiscordTimestamp(System.currentTimeMillis() - KEEP_MILLIS));
                         statement.executeUpdate();
@@ -73,6 +84,10 @@ public class VentureChatThreads {
 
     private static String membersTable() {
         return table() + "_members";
+    }
+
+    private static String itemsTable() {
+        return table() + "_items";
     }
 
     private static String table() {
@@ -124,6 +139,41 @@ public class VentureChatThreads {
     public static boolean isEnabled(String gameChannel) {
         ChatChannel channel = ChatChannel.getChannel(gameChannel);
         return channel != null && channel.hasDiscordThread();
+    }
+
+    static void saveItem(String threadId, String item, String chat) {
+        if (!chat.contains("<chat=")) return;
+        try (PreparedStatement statement = connection().prepareStatement("replace into " + itemsTable() + " (thread_id, item, chat) values (?, ?, ?)")) {
+            statement.setLong(1, Long.parseLong(threadId));
+            statement.setInt(2, Integer.parseInt(item));
+            statement.setBytes(3, chat.getBytes(StandardCharsets.UTF_8));
+            statement.executeUpdate();
+        } catch (SQLException e) {
+            DiscordSRV.error("Failed to save the items of a VentureChat thread", e);
+        }
+    }
+
+    /**
+     * Find the message as it was sent in game, whose sender tag lets InteractiveChat show the items
+     */
+    public static Component findItemMessage(String threadId, String content) {
+        String item = WebhookUtil.findItemMarker(content);
+        if (item == null) return null;
+        try (PreparedStatement statement = connection().prepareStatement("select chat from " + itemsTable() + " where thread_id = ? and item = ?")) {
+            statement.setLong(1, Long.parseLong(threadId));
+            statement.setInt(2, Integer.parseInt(item));
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) return null;
+                String chat = new String(result.getBytes(1), StandardCharsets.UTF_8);
+                String compressed = Chatreply.compress(chat);
+                return compressed == null
+                        ? DiscordFormatUtil.linkify(MessageUtil.toComponent(chat, true))
+                        : MessageUtil.toComponent(compressed, true).hoverEvent(HoverEvent.showText(MessageUtil.toComponent(Chatreply.untag(chat), true)));
+            }
+        } catch (SQLException e) {
+            DiscordSRV.error("Failed to find the items of a VentureChat thread", e);
+            return null;
+        }
     }
 
     public static void addMember(String threadId, UUID member) {
