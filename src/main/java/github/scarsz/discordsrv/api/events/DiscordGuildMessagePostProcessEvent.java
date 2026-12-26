@@ -53,7 +53,7 @@ public class DiscordGuildMessagePostProcessEvent extends DiscordEvent<MessageRec
     public DiscordGuildMessagePostProcessEvent(MessageReceivedEvent jdaEvent, boolean cancelled, String processedMessage) {
         super(jdaEvent.getJDA(), jdaEvent);
         this.author = jdaEvent.getAuthor();
-        this.channel = jdaEvent.getChannel().asTextChannel();
+        this.channel = github.scarsz.discordsrv.util.DiscordUtil.getTextChannel(jdaEvent.getChannel());
         this.guild = jdaEvent.getGuild();
         this.member = jdaEvent.getMember();
         this.message = jdaEvent.getMessage();
@@ -65,7 +65,7 @@ public class DiscordGuildMessagePostProcessEvent extends DiscordEvent<MessageRec
     public DiscordGuildMessagePostProcessEvent(MessageReceivedEvent jdaEvent, boolean cancelled, Component minecraftMessage) {
         super(jdaEvent.getJDA(), jdaEvent);
         this.author = jdaEvent.getAuthor();
-        this.channel = jdaEvent.getChannel().asTextChannel();
+        this.channel = github.scarsz.discordsrv.util.DiscordUtil.getTextChannel(jdaEvent.getChannel());
         this.guild = jdaEvent.getGuild();
         this.member = jdaEvent.getMember();
         this.message = jdaEvent.getMessage();

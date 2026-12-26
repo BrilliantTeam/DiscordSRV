@@ -44,7 +44,7 @@ public class DiscordGuildMessagePreProcessEvent extends DiscordEvent<MessageRece
     public DiscordGuildMessagePreProcessEvent(MessageReceivedEvent jdaEvent) {
         super(jdaEvent.getJDA(), jdaEvent);
         this.author = jdaEvent.getAuthor();
-        this.channel = jdaEvent.getChannel().asTextChannel();
+        this.channel = github.scarsz.discordsrv.util.DiscordUtil.getTextChannel(jdaEvent.getChannel());
         this.guild = jdaEvent.getGuild();
         this.member = jdaEvent.getMember();
         this.message = jdaEvent.getMessage();

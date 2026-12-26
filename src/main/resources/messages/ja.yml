@@ -85,6 +85,8 @@ DiscordToMinecraftMessageReplyFormat: " (%name% への返信)"
 MinecraftChatToDiscordMessageFormat: "**%primarygroup%** %displayname% » %message%"
 MinecraftChatToDiscordMessageFormatNoPrimaryGroup: "%displayname% » %message%"
 MinecraftChatToDiscordReplyFormat: "-# ┌ %sender%: %message%"
+MinecraftChatToDiscordThreadMessage: "-# Reply here to talk with ` %name% `."
+DiscordToMinecraftThreadMessageFormat: "&7[&bThread&7] &f%linkedname%&7: &f%message%"
 
 # チャットチャンネルのプラグインメッセージ
 # これは、サポートされているチャットチャンネルプラグインがフックされている場合にのみ使用される特別なメッセージです。

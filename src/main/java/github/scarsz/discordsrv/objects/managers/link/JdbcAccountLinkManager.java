@@ -64,6 +64,10 @@ public class JdbcAccountLinkManager extends AbstractAccountLinkManager {
         }
     }
 
+    public Connection getConnection() {
+        return connection;
+    }
+
     public static boolean shouldUseJdbc() {
         return shouldUseJdbc(false);
     }

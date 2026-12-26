@@ -25,6 +25,7 @@ import github.scarsz.discordsrv.Debug;
 import github.scarsz.discordsrv.DiscordSRV;
 import github.scarsz.discordsrv.api.events.*;
 import github.scarsz.discordsrv.hooks.DynmapHook;
+import github.scarsz.discordsrv.hooks.chat.VentureChatThreads;
 import github.scarsz.discordsrv.hooks.VaultHook;
 import github.scarsz.discordsrv.objects.proxy.CommandSenderDynamicProxy;
 import github.scarsz.discordsrv.util.*;
@@ -68,14 +69,17 @@ public class DiscordChatListener extends ListenerAdapter {
 
     @Override
     public void onMessageReceived(MessageReceivedEvent event) {
-        if (!event.isFromType(ChannelType.TEXT)) return;
+        boolean thread = event.getChannelType().isThread();
+        if (!thread && !event.isFromType(ChannelType.TEXT)) return;
 
         // if message is from null author or self do not process
         if ((event.getMember() == null && !event.isWebhookMessage()) || DiscordUtil.getJda() == null || event.getAuthor().equals(DiscordUtil.getJda().getSelfUser()))
             return;
 
+        if (thread && !isThreadOwnerOnline(event)) return;
+
         // block webhooks
-        if (event.isWebhookMessage()) {
+        if (!thread && event.isWebhookMessage()) {
             // Prevent our own webhook from being picked up
             String webhook = WebhookUtil.getWebhookUrlFromCache(event.getChannel().asTextChannel());
             if (webhook != null && webhook.split("/")[6].equals(event.getAuthor().getId())) return;
@@ -87,7 +91,7 @@ public class DiscordChatListener extends ListenerAdapter {
         }
 
         // canned responses
-        for (Map.Entry<String, String> entry : DiscordSRV.getPlugin().getCannedResponses().entrySet()) {
+        if (!thread) for (Map.Entry<String, String> entry : DiscordSRV.getPlugin().getCannedResponses().entrySet()) {
             if (event.getMessage().getContentRaw().toLowerCase().startsWith(entry.getKey().toLowerCase())) {
                 String discordMessage = entry.getValue();
                 discordMessage = PlaceholderUtil.replacePlaceholdersToDiscord(discordMessage);
@@ -97,19 +101,20 @@ public class DiscordChatListener extends ListenerAdapter {
             }
         }
 
-        DiscordSRV.api.callEvent(new DiscordGuildMessageReceivedEvent(event));
+        if (!thread) DiscordSRV.api.callEvent(new DiscordGuildMessageReceivedEvent(event));
 
         // don't proceed if this channel is not defined in the config, or if it's the "link" channel (reserved for account linking)
-        String destinationChannel = DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(event.getChannel().asTextChannel());
+        String destinationChannel = DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(DiscordUtil.getTextChannel(event.getChannel()));
         if (destinationChannel == null || "link".equalsIgnoreCase(destinationChannel)) return;
 
         // sanity & intention checks
         String message = getRawContent(event.getMessage());
+        if (thread && event.isWebhookMessage()) message = stripReplyMarkdown(message).trim();
         List<Message.Attachment> attachments = getAttachments(event.getMessage());
         List<StickerItem> stickers = getStickers(event.getMessage());
         if (StringUtils.isBlank(message) && attachments.isEmpty() && stickers.isEmpty()) return;
-        if (processPlayerListCommand(event, message)) return;
-        if (processConsoleCommand(event, event.getMessage().getContentRaw())) return;
+        if (!thread && processPlayerListCommand(event, message)) return;
+        if (!thread && processConsoleCommand(event, event.getMessage().getContentRaw())) return;
 
         // sanitise
         message = message.replace("\u001B", "");
@@ -238,8 +243,8 @@ public class DiscordChatListener extends ListenerAdapter {
         if (shouldStripColors) message = MessageUtil.stripLegacy(message);
 
         // get the correct format message
-        String destinationGameChannelNameForTextChannel = DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(event.getChannel().asTextChannel());
-        String formatMessage = MessageFormatResolver.getMessageFormat(selectedRoles, destinationGameChannelNameForTextChannel);
+        String destinationGameChannelNameForTextChannel = DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(DiscordUtil.getTextChannel(event.getChannel()));
+        String formatMessage = thread ? LangUtil.Message.THREAD_TO_MINECRAFT.toString() : MessageFormatResolver.getMessageFormat(selectedRoles, destinationGameChannelNameForTextChannel);
 
         message = message != null ? message : "<blank message>";
         boolean isLegacy = MessageUtil.isLegacy(message);
@@ -292,11 +297,20 @@ public class DiscordChatListener extends ListenerAdapter {
         });
 
         DiscordSRV.getPlugin().broadcastMessageToMinecraftServer(
-                DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(event.getChannel().asTextChannel()),
+                DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(DiscordUtil.getTextChannel(event.getChannel())),
                 postEvent.getMinecraftMessage(),
                 event.getAuthor(),
                 event.getMessage()
         );
+    }
+
+    private static boolean isThreadOwnerOnline(MessageReceivedEvent event) {
+        if (event.getAuthor().isBot() && !event.isWebhookMessage()) return false;
+        if (!PluginUtil.pluginHookIsEnabled("VentureChat")) return false;
+        String gameChannel = DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(DiscordUtil.getTextChannel(event.getChannel()));
+        if (gameChannel == null) return false;
+        UUID owner = VentureChatThreads.findOwner(event.getChannel().getId());
+        return owner != null && Bukkit.getPlayer(owner) != null;
     }
 
     private boolean handleMessageAddons(MessageReceivedEvent event, DiscordGuildMessagePreProcessEvent preEvent, List<Role> selectedRoles, Role topRole, String url) {
@@ -310,8 +324,8 @@ public class DiscordChatListener extends ListenerAdapter {
         }
 
         // get the correct format message
-        String destinationGameChannelNameForTextChannel = DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(event.getChannel().asTextChannel());
-        String format = MessageFormatResolver.getMessageFormat(selectedRoles, destinationGameChannelNameForTextChannel);
+        String destinationGameChannelNameForTextChannel = DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(DiscordUtil.getTextChannel(event.getChannel()));
+        String format = event.getChannelType().isThread() ? LangUtil.Message.THREAD_TO_MINECRAFT.toString() : MessageFormatResolver.getMessageFormat(selectedRoles, destinationGameChannelNameForTextChannel);
 
         Component component = applyFormattingAndConvertToComponent(format, url, event, selectedRoles, topRole, "show", false);
 
@@ -320,7 +334,7 @@ public class DiscordChatListener extends ListenerAdapter {
             DiscordSRV.debug(Debug.DISCORD_TO_MINECRAFT, "DiscordGuildMessagePostProcessEvent was cancelled, attachment send aborted");
             return true;
         }
-        DiscordSRV.getPlugin().broadcastMessageToMinecraftServer(DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(event.getChannel().asTextChannel()), component, event.getAuthor(), event.getMessage());
+        DiscordSRV.getPlugin().broadcastMessageToMinecraftServer(DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(DiscordUtil.getTextChannel(event.getChannel())), component, event.getAuthor(), event.getMessage());
         return false;
     }
 
@@ -395,7 +409,9 @@ public class DiscordChatListener extends ListenerAdapter {
 
         TextColor topRoleColor = TextColor.color(topRole != null && topRole.getColors().getPrimary() != null ? topRole.getColors().getPrimaryRaw() : DiscordUtil.DISCORD_DEFAULT_COLOR_RGB);
         Component messageComponent = compress(MessageUtil.toComponent(message));
-        Component replyComponent = replyComponent(event.getMessage().getReferencedMessage());
+        Component replyComponent = event.getChannelType().isThread() && event.isWebhookMessage()
+                ? quoteComponent(getRawContent(event.getMessage()))
+                : replyComponent(event.getMessage().getReferencedMessage());
 
         Component component;
         if (originalFormatIsLegacy) {
@@ -436,6 +452,20 @@ public class DiscordChatListener extends ListenerAdapter {
         String format = LangUtil.Message.CHAT_TO_MINECRAFT_REPLY.toString();
         return MessageUtil.toComponent(replaceReplyPlaceholders(format, repliedMessage), MessageUtil.isLegacy(format))
                 .hoverEvent(HoverEvent.showText(toMinecraft(stripReplyMarkdown(getRawContent(repliedMessage)))));
+    }
+
+    private static Component quoteComponent(String content) {
+        String[] quote = VentureChatThreads.findQuote(content, LangUtil.Message.CHAT_TO_DISCORD_REPLY.toString());
+        if (quote == null) return Component.empty();
+        String sender = PlainTextComponentSerializer.plainText().serialize(toMinecraft(quote[0]));
+        String text = PlainTextComponentSerializer.plainText().serialize(toMinecraft(quote[1]));
+        String format = LangUtil.Message.CHAT_TO_MINECRAFT_REPLY.toString();
+        boolean legacy = MessageUtil.isLegacy(format);
+        if (!legacy) {
+            sender = MessageUtil.escapeMiniTokens(sender);
+            text = MessageUtil.escapeMiniTokens(text);
+        }
+        return MessageUtil.toComponent(format.replace("%name%", sender).replace("%username%", sender).replace("%userid%", "").replace("%message%", text), legacy);
     }
 
     public static Component toMinecraft(Message message) {
@@ -537,7 +567,8 @@ public class DiscordChatListener extends ListenerAdapter {
         if (authorLinkedUuid != null) authorPlayer = Bukkit.getOfflinePlayer(authorLinkedUuid);
         input = PlaceholderUtil.replacePlaceholders(input, authorPlayer);
 
-        return input.replace("%channelname%", event.getChannel().asTextChannel().getName())
+        return input.replace("%channelname%", DiscordUtil.getTextChannel(event.getChannel()).getName())
+                .replace("%linkedname%", authorPlayer != null && authorPlayer.getName() != null ? authorPlayer.getName() : "%name%")
                 .replace("%name%", escape.apply(MessageUtil.strip(event.getMember() != null ? event.getMember().getEffectiveName() : event.getAuthor().getEffectiveName())))
                 .replace("%username%", escape.apply(MessageUtil.strip(event.getAuthor().getName())))
                 .replace("%userid%", event.getAuthor().getId())

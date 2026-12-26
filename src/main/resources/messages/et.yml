@@ -85,6 +85,8 @@ DiscordToMinecraftMessageReplyFormat: " (vastamine %name%)"
 MinecraftChatToDiscordMessageFormat: "**%primarygroup%** %displayname% » %message%"
 MinecraftChatToDiscordMessageFormatNoPrimaryGroup: "%displayname% » %message%"
 MinecraftChatToDiscordReplyFormat: "-# ┌ %sender%: %message%"
+MinecraftChatToDiscordThreadMessage: "-# Reply here to talk with ` %name% `."
+DiscordToMinecraftThreadMessageFormat: "&7[&bThread&7] &f%linkedname%&7: &f%message%"
 
 # Chat channel plugin message
 # This is a special message that's only used when a supported chat channel plugin is hooked

@@ -30,6 +30,7 @@ import github.scarsz.discordsrv.util.*;
 import mineverse.Aust1n46.chat.MineverseChat;
 import mineverse.Aust1n46.chat.api.MineverseChatPlayer;
 import mineverse.Aust1n46.chat.api.events.VentureChatEvent;
+import mineverse.Aust1n46.chat.api.events.VentureChatThreadEvent;
 import mineverse.Aust1n46.chat.channel.ChatChannel;
 import mineverse.Aust1n46.chat.command.chat.Chatreply;
 import mineverse.Aust1n46.chat.utilities.Format;
@@ -37,6 +38,7 @@ import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
+import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.TextReplacementConfig;
@@ -51,6 +53,7 @@ import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.plugin.Plugin;
+import org.json.JSONObject;
 
 import java.util.Collection;
 import java.util.List;
@@ -96,7 +99,12 @@ public class VentureChatHook implements ChatHook {
             Player player = chatPlayer.getPlayer();
             if (player != null) {
                 // these events are never cancelled
-                DiscordSRV.getPlugin().processChatMessage(player, message, chatChannel.getName(), false, event);
+                Runnable send = () -> DiscordSRV.getPlugin().processChatMessage(player, event.getChat(), event.getChannel().getName(), false, event);
+                if (chatChannel.hasDiscordThread()) {
+                    WebhookUtil.withDelivery(null, delivered -> openThread(delivered, event.getChannel(), event.getHash(), player.getUniqueId()), send);
+                } else {
+                    send.run();
+                }
                 return;
             }
         }
@@ -225,9 +233,40 @@ public class VentureChatHook implements ChatHook {
         }
     }
 
+    private static void openThread(JSONObject delivered, ChatChannel chatChannel, int hash, UUID owner) {
+        if (delivered == null) return;
+        TextChannel channel = DiscordSRV.getPlugin().getDestinationTextChannelForGameChannelName(chatChannel.getName());
+        if (channel == null) return;
+        String name = delivered.getJSONObject("author").getString("username");
+        String id = delivered.getString("id");
+        VentureChatThreads.save(id, hash, owner);
+        channel.createThreadChannel(VentureChatThreads.threadName(name, delivered.optString("content")), id)
+                .setAutoArchiveDuration(ThreadChannel.AutoArchiveDuration.TIME_24_HOURS)
+                .flatMap(thread -> thread.sendMessage(LangUtil.Message.CHAT_TO_DISCORD_THREAD.toString().replace("%name%", name)))
+                .queue(null, error -> DiscordSRV.error("Failed to create a thread in #" + channel.getName() + ": " + error.getMessage()));
+    }
+
+    @EventHandler
+    public void onThreadReply(VentureChatThreadEvent event) {
+        Player player = event.getPlayer();
+        String threadId = event.getThreadId().isEmpty() ? VentureChatThreads.findThread(event.getHash()) : event.getThreadId();
+        if (threadId == null) {
+            event.failed();
+            return;
+        }
+        WebhookUtil.withDelivery(threadId, delivered -> {
+            if (delivered == null) {
+                event.failed();
+            } else if (!player.getUniqueId().equals(VentureChatThreads.findOwner(threadId))) {
+                event.sent();
+            }
+        }, () -> DiscordSRV.getPlugin().processChatMessage(player, event.getChat(), event.getChannel().getName(), false, event));
+    }
+
     @Override
     public String getReplyQuote(Event event) {
         String[] reply = event instanceof VentureChatEvent ? ((VentureChatEvent) event).getReply() : null;
+        if (event instanceof VentureChatThreadEvent && !((VentureChatThreadEvent) event).getThreadId().isEmpty()) reply = ((VentureChatThreadEvent) event).getReply();
         if (reply == null) return "";
         return LangUtil.Message.CHAT_TO_DISCORD_REPLY.toString()
                 .replace("%sender%", escapeDiscord(MessageUtil.strip(reply.length > 2 ? reply[2] : reply[0])))
@@ -259,6 +298,8 @@ public class VentureChatHook implements ChatHook {
             DiscordSRV.debug(Debug.DISCORD_TO_MINECRAFT, "Attempted to broadcast message to channel \"" + channel + "\" but the channel doesn't exist (returned null); aborting message send");
             return;
         }
+        boolean thread = source != null && source.getChannelType().isThread();
+        UUID owner = thread ? VentureChatThreads.findOwner(source.getChannelId()) : null;
         String legacy = MessageUtil.toLegacy(component);
 
         String channelColor = null;
@@ -279,14 +320,14 @@ public class VentureChatHook implements ChatHook {
         Component formatted = MessageUtil.toComponent(format, true).replaceText(TextReplacementConfig.builder()
                 .matchLiteral("%message%").once().replacement(component).build());
 
-        if (DiscordSRV.config().getBoolean("VentureChatBungee") && chatChannel.getBungee()) {
+        if (!thread && DiscordSRV.config().getBoolean("VentureChatBungee") && chatChannel.getBungee()) {
             String translatedMessage = MessageUtil.toLegacy(inlineLinkTargets(formatted));
             if (chatChannel.isFiltered()) translatedMessage = Format.FilterChat(translatedMessage);
             MineverseChat.sendDiscordSRVPluginMessage(chatChannel.getName(), translatedMessage, discord);
             DiscordSRV.debug(Debug.DISCORD_TO_MINECRAFT, "Sent a message to VentureChat via BungeeCord (channel: " + chatChannel.getName() + ")");
         } else {
             List<MineverseChatPlayer> playersToNotify = MineverseChat.onlinePlayers.stream()
-                    .filter(p -> p.getListening().contains(chatChannel.getName()))
+                    .filter(p -> thread ? p.getUUID().equals(owner) : p.getListening().contains(chatChannel.getName()))
                     .filter(p -> !chatChannel.hasPermission() || p.getPlayer().hasPermission(chatChannel.getPermission()))
                     .collect(Collectors.toList());
             for (MineverseChatPlayer player : playersToNotify) {
@@ -298,7 +339,7 @@ public class VentureChatHook implements ChatHook {
 
                 String componentJson = GsonComponentSerializer.gson().serialize(playerComponent);
                 int hash = (playerMessage.replaceAll("(§([a-z0-9]))", "")).hashCode();
-                String json = discord == null ? "[\"\"," + componentJson + "]" : Chatreply.discord(componentJson, hash, discord[0], discord[1]);
+                String json = discord == null ? "[\"\"," + componentJson + "]" : Chatreply.discord(componentJson, hash, discord[0], discord[1], chatChannel, thread ? source.getChannelId() : source.getId());
                 String finalJSON = Format.formatModerationGUI(json, player.getPlayer(), "Discord", chatChannel.getName(), hash);
                 PacketContainer packet = Format.createPacketPlayOutChat(finalJSON);
                 Format.sendPacketPlayOutChat(player.getPlayer(), packet);

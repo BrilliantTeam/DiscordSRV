@@ -647,6 +647,8 @@ public class LangUtil {
         CHAT_TO_DISCORD("MinecraftChatToDiscordMessageFormat", false),
         CHAT_TO_DISCORD_NO_PRIMARY_GROUP("MinecraftChatToDiscordMessageFormatNoPrimaryGroup", false),
         CHAT_TO_DISCORD_REPLY("MinecraftChatToDiscordReplyFormat", false),
+        CHAT_TO_DISCORD_THREAD("MinecraftChatToDiscordThreadMessage", false),
+        THREAD_TO_MINECRAFT("DiscordToMinecraftThreadMessageFormat", true),
         CHAT_TO_MINECRAFT("DiscordToMinecraftChatMessageFormat", true),
         CHAT_TO_MINECRAFT_ALL_ROLES_SEPARATOR("DiscordToMinecraftAllRolesSeparator", true),
         CHAT_TO_MINECRAFT_NO_ROLE("DiscordToMinecraftChatMessageFormatNoRole", true),

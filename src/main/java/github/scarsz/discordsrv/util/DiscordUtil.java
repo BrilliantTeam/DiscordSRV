@@ -54,6 +54,16 @@ import java.util.stream.Collectors;
 public class DiscordUtil {
 
     /**
+     * Get the given channel as a text channel, or the text channel a thread belongs to
+     *
+     * @return the text channel, null if the channel is neither a text channel nor a thread of one
+     */
+    public static TextChannel getTextChannel(net.dv8tion.jda.api.entities.channel.Channel channel) {
+        if (channel instanceof ThreadChannel) channel = ((ThreadChannel) channel).getParentChannel();
+        return channel != null && channel.getType() == ChannelType.TEXT ? (TextChannel) channel : null;
+    }
+
+    /**
      * Get the current JDA object that DiscordSRV is utilizing
      * @return JDA
      */

@@ -85,6 +85,8 @@ DiscordToMinecraftMessageReplyFormat: " (답장 %name%)"
 MinecraftChatToDiscordMessageFormat: "**%primarygroup%** %displayname% » %message%"
 MinecraftChatToDiscordMessageFormatNoPrimaryGroup: "%displayname% » %message%"
 MinecraftChatToDiscordReplyFormat: "-# ┌ %sender%: %message%"
+MinecraftChatToDiscordThreadMessage: "-# Reply here to talk with ` %name% `."
+DiscordToMinecraftThreadMessageFormat: "&7[&bThread&7] &f%linkedname%&7: &f%message%"
 
 # 채팅 채널 플러그인 메시지
 # 채팅 채널과 연동되었을 때 사용하는 메시지입니다.

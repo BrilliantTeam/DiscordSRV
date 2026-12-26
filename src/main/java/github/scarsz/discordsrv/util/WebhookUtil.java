@@ -40,6 +40,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -47,7 +48,38 @@ import java.util.stream.Collectors;
 public class WebhookUtil {
 
     private static final Predicate<Webhook> LEGACY = hook -> hook.getName().endsWith("#1") || hook.getName().endsWith("#2");
+    private static final ThreadLocal<Delivery> DELIVERY = new ThreadLocal<>();
+    private static final Pattern ITEM_MARKER = Pattern.compile("<ICD=\\d+\\\\?>");
     private static boolean loggedBannedWords = false;
+
+    private static class Delivery {
+        private final String threadId;
+        private final Consumer<JSONObject> callback;
+        private boolean used;
+
+        private Delivery(String threadId, Consumer<JSONObject> callback) {
+            this.threadId = threadId;
+            this.callback = callback;
+        }
+    }
+
+    /**
+     * Run an action whose player message is delivered to a thread and/or reported back once Discord accepted it.
+     * Applies to every player message delivered by the action on this thread, including those of API listeners.
+     *
+     * @param threadId the thread to deliver to, null for the channel itself
+     * @param callback receives the created message, null if the delivery failed
+     */
+    public static void withDelivery(String threadId, Consumer<JSONObject> callback, Runnable action) {
+        Delivery delivery = new Delivery(threadId, callback);
+        DELIVERY.set(delivery);
+        try {
+            action.run();
+        } finally {
+            DELIVERY.remove();
+        }
+        if (!delivery.used) callback.accept(null);
+    }
 
     static {
         try {
@@ -117,6 +149,8 @@ public class WebhookUtil {
     }
 
     public static void deliverMessage(TextChannel channel, OfflinePlayer player, String displayName, String message, Collection<? extends MessageEmbed> embeds, Map<String, InputStream> attachments, Collection<? extends ActionRow> interactions) {
+        Delivery delivery = DELIVERY.get();
+        if (delivery != null) delivery.used = true;
         SchedulerUtil.runTaskAsynchronously(DiscordSRV.getPlugin(), () -> {
             String avatarUrl;
             if (player instanceof Player) {
@@ -136,6 +170,7 @@ public class WebhookUtil {
             chatMessage = DiscordUtil.translateEmotes(chatMessage, channel.getGuild());
             username = PlaceholderUtil.replacePlaceholdersToDiscord(username, player);
             username = MessageUtil.strip(username);
+            if (delivery != null && delivery.threadId != null) chatMessage = ITEM_MARKER.matcher(chatMessage).replaceAll("");
 
             for (Map.Entry<Pattern, String> entry : DiscordSRV.getPlugin().getGameRegexes().entrySet()) {
                 username = entry.getKey().matcher(username).replaceAll(entry.getValue());
@@ -143,11 +178,13 @@ public class WebhookUtil {
 
                 if (StringUtils.isBlank(username)) {
                     DiscordSRV.debug(Debug.MINECRAFT_TO_DISCORD, "Not processing Minecraft message because the webhook username was cleared by a filter: " + entry.getKey().pattern());
+                    if (delivery != null) delivery.callback.accept(null);
                     return;
                 }
 
                 if (StringUtils.isBlank(chatMessage)) {
                     DiscordSRV.debug(Debug.MINECRAFT_TO_DISCORD, "Not processing Minecraft message because the webhook content was cleared by a filter: " + entry.getKey().pattern());
+                    if (delivery != null) delivery.callback.accept(null);
                     return;
                 }
             }
@@ -175,7 +212,7 @@ public class WebhookUtil {
                 username = username.substring(0, 80);
             }
 
-            deliverMessage(channel, username, avatarUrl, chatMessage, embeds, attachments, interactions);
+            executeWebhook(channel, username, avatarUrl, null, chatMessage, embeds, attachments, interactions, true, true, delivery);
         });
     }
 
@@ -244,6 +281,10 @@ public class WebhookUtil {
     }
 
     private static void executeWebhook(TextChannel channel, String webhookName, String webhookAvatarUrl, String editMessageId, String message, Collection<? extends MessageEmbed> embeds, Map<String, InputStream> attachments, Collection<? extends ActionRow> interactions, boolean allowSecondAttempt, boolean scheduleAsync) {
+        executeWebhook(channel, webhookName, webhookAvatarUrl, editMessageId, message, embeds, attachments, interactions, allowSecondAttempt, scheduleAsync, null);
+    }
+
+    private static void executeWebhook(TextChannel channel, String webhookName, String webhookAvatarUrl, String editMessageId, String message, Collection<? extends MessageEmbed> embeds, Map<String, InputStream> attachments, Collection<? extends ActionRow> interactions, boolean allowSecondAttempt, boolean scheduleAsync, Delivery delivery) {
         if (channel == null) {
             if (attachments != null) {
                 attachments.values().forEach(inputStream -> {
@@ -253,6 +294,7 @@ public class WebhookUtil {
                     }
                 });
             }
+            if (delivery != null) delivery.callback.accept(null);
             return;
         }
 
@@ -266,15 +308,21 @@ public class WebhookUtil {
                     }
                 });
             }
+            if (delivery != null) delivery.callback.accept(null);
             return;
         }
 
         if (editMessageId != null) {
             webhookUrlForChannel += "/messages/" + editMessageId;
         }
+        if (delivery != null) {
+            webhookUrlForChannel += "?wait=true" + (delivery.threadId != null ? "&thread_id=" + delivery.threadId : "");
+        }
         String webhookUrl = webhookUrlForChannel;
 
         Runnable task = () -> {
+            JSONObject delivered = null;
+            boolean retrying = false;
             try {
                 JSONObject jsonObject = new JSONObject();
                 if (editMessageId == null) {
@@ -369,8 +417,10 @@ public class WebhookUtil {
                         // 404 = Invalid Webhook (most likely to have been deleted)
                         DiscordSRV.debug(Debug.MINECRAFT_TO_DISCORD, "Webhook delivery returned 404, marking webhooks URLs as invalid to let them regenerate" + (allowSecondAttempt ? " & trying again" : ""));
                         invalidWebhookUrlForChannel(channel); // tell it to get rid of the urls & get new ones
-                        if (allowSecondAttempt)
-                            executeWebhook(channel, webhookName, webhookAvatarUrl, editMessageId, message, embeds, attachments, interactions, false, scheduleAsync);
+                        if (allowSecondAttempt) {
+                            retrying = true;
+                            executeWebhook(channel, webhookName, webhookAvatarUrl, editMessageId, message, embeds, attachments, interactions, false, scheduleAsync, delivery);
+                        }
                         return;
                     }
                     String body = response.body().string();
@@ -381,14 +431,17 @@ public class WebhookUtil {
                             if (jsonObj.getInt("code") == 10015) {
                                 DiscordSRV.debug(Debug.MINECRAFT_TO_DISCORD, "Webhook delivery returned 10015 (Unknown Webhook), marking webhooks url's as invalid to let them regenerate" + (allowSecondAttempt ? " & trying again" : ""));
                                 invalidWebhookUrlForChannel(channel); // tell it to get rid of the urls & get new ones
-                                if (allowSecondAttempt)
-                                    executeWebhook(channel, webhookName, webhookAvatarUrl, editMessageId, message, embeds, attachments, interactions, false, scheduleAsync);
+                                if (allowSecondAttempt) {
+                                    retrying = true;
+                                    executeWebhook(channel, webhookName, webhookAvatarUrl, editMessageId, message, embeds, attachments, interactions, false, scheduleAsync, delivery);
+                                }
                                 return;
                             }
                         }
                     } catch (Throwable ignored) {
                     }
-                    if (editMessageId == null ? status == 204 : status == 200) {
+                    if (delivery != null && status == 200) delivered = new JSONObject(body);
+                    if (editMessageId == null && delivery == null ? status == 204 : status == 200) {
                         DiscordSRV.debug(Debug.MINECRAFT_TO_DISCORD, "Received API response for webhook message delivery: " + status);
                     } else {
                         DiscordSRV.debug(Debug.MINECRAFT_TO_DISCORD, "Received unexpected API response for webhook message delivery: " + status + " for request: " + jsonObject.toString() + ", response: " + body);
@@ -405,6 +458,8 @@ public class WebhookUtil {
                         }
                     });
                 }
+            } finally {
+                if (delivery != null && !retrying) delivery.callback.accept(delivered);
             }
         };
 
