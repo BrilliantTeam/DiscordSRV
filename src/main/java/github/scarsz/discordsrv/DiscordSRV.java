@@ -1915,7 +1915,7 @@ public class DiscordSRV extends JavaPlugin {
         api.callEvent(new DiscordGuildMessagePostBroadcastEvent(channel, message));
 
         if (DiscordSRV.config().getBoolean("DiscordChatChannelBroadcastDiscordMessagesToConsole")) {
-            DiscordSRV.info(LangUtil.InternalMessage.CHAT + ": " + MessageUtil.strip(MessageUtil.toLegacy(message).replace("»", ">")));
+            DiscordSRV.info(LangUtil.InternalMessage.CHAT + ": " + MessageUtil.strip(MessageUtil.toLegacy(message).replace("»", ">")).replaceAll("[\uEE00-\uEF0D\uF100-\uF240]+", "[圖片]"));
         }
     }
 

@@ -341,7 +341,7 @@ public class DiscordChatListener extends ListenerAdapter {
             DiscordSRV.debug(Debug.DISCORD_TO_MINECRAFT, "DiscordGuildMessagePostProcessEvent was cancelled, attachment send aborted");
             return true;
         }
-        DiscordSRV.getPlugin().broadcastMessageToMinecraftServer(DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(DiscordUtil.getTextChannel(event.getChannel())), component, event.getAuthor(), event.getMessage());
+        DiscordSRV.getPlugin().broadcastMessageToMinecraftServer(DiscordSRV.getPlugin().getDestinationGameChannelNameForTextChannel(DiscordUtil.getTextChannel(event.getChannel())), postEvent.getMinecraftMessage(), event.getAuthor(), event.getMessage());
         return false;
     }
 
