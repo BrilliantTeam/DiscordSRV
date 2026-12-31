@@ -364,6 +364,14 @@ public class DiscordChatListener extends ListenerAdapter {
         return joiner.toString();
     }
 
+    private static String getContentWithStickers(Message message) {
+        StringJoiner joiner = new StringJoiner(" ");
+        String content = getRawContent(message);
+        if (StringUtils.isNotBlank(content)) joiner.add(content);
+        getStickers(message).forEach(sticker -> joiner.add("[" + sticker.getName().replace('_', ' ') + "]"));
+        return joiner.toString();
+    }
+
     private static void addText(StringJoiner joiner, String content, List<TextDisplay> textDisplays) {
         if (StringUtils.isNotBlank(content)) joiner.add(content);
         textDisplays.stream().map(TextDisplay::getContent).filter(StringUtils::isNotBlank).forEach(joiner::add);
@@ -458,7 +466,7 @@ public class DiscordChatListener extends ListenerAdapter {
         if (repliedMessage == null) return Component.empty();
         String format = LangUtil.Message.CHAT_TO_MINECRAFT_REPLY.toString();
         return MessageUtil.toComponent(replaceReplyPlaceholders(format, repliedMessage), MessageUtil.isLegacy(format))
-                .hoverEvent(HoverEvent.showText(toMinecraft(stripReplyMarkdown(getRawContent(repliedMessage)))));
+                .hoverEvent(HoverEvent.showText(toMinecraft(stripReplyMarkdown(getContentWithStickers(repliedMessage)))));
     }
 
     private static Component quoteComponent(String content) {
@@ -476,7 +484,7 @@ public class DiscordChatListener extends ListenerAdapter {
     }
 
     public static Component toMinecraft(Message message) {
-        return toMinecraft(getRawContent(message));
+        return toMinecraft(getContentWithStickers(message));
     }
 
     private static Component toMinecraft(String content) {
@@ -492,7 +500,7 @@ public class DiscordChatListener extends ListenerAdapter {
     }
 
     private static String replyText(Message repliedMessage) {
-        return PlainTextComponentSerializer.plainText().serialize(toMinecraft(stripReplyMarkdown(getRawContent(repliedMessage)))).trim();
+        return PlainTextComponentSerializer.plainText().serialize(toMinecraft(stripReplyMarkdown(getContentWithStickers(repliedMessage)))).trim();
     }
 
     private static Component compress(Component message) {
