@@ -328,12 +328,16 @@ public class VentureChatHook implements ChatHook {
                     .filter(p -> thread ? members.contains(p.getUUID()) : p.getListening().contains(chatChannel.getName()))
                     .filter(p -> !chatChannel.hasPermission() || p.getPlayer().hasPermission(chatChannel.getPermission()))
                     .collect(Collectors.toList());
+            String text = PIXEL_IMAGE.matcher(message).replaceAll("");
+            String filteredText = chatChannel.isFiltered() ? Format.FilterChat(text) : text;
+            String filteredMessage = filteredText.equals(text) ? message : filteredText;
+            Component filteredComponent = chatChannel.isFiltered()
+                    ? formatted.replaceText(TextReplacementConfig.builder().match(ANY_TEXT).replacement((match, builder) -> builder.content(Format.FilterChat(match.group()))).build())
+                    : formatted;
             for (MineverseChatPlayer player : playersToNotify) {
                 boolean filter = player.hasFilter() && chatChannel.isFiltered();
-                String playerMessage = filter ? Format.FilterChat(message) : message;
-                Component playerComponent = filter
-                        ? formatted.replaceText(TextReplacementConfig.builder().match(ANY_TEXT).replacement((match, builder) -> builder.content(Format.FilterChat(match.group()))).build())
-                        : formatted;
+                String playerMessage = filter ? filteredMessage : message;
+                Component playerComponent = filter ? filteredComponent : formatted;
 
                 String componentJson = GsonComponentSerializer.gson().serialize(playerComponent);
                 int hash = (playerMessage.replaceAll("(§([a-z0-9]))", "")).hashCode();
@@ -353,6 +357,7 @@ public class VentureChatHook implements ChatHook {
         }
     }
 
+    private static final Pattern PIXEL_IMAGE = Pattern.compile("(?:§.)*[\uEE00-\uEF0D\uF100-\uF240]+");
     private static final Pattern ANY_TEXT = Pattern.compile("[\\s\\S]+");
 
     private static Component inlineLinkTargets(Component component) {
