@@ -480,7 +480,7 @@ public class DiscordChatListener extends ListenerAdapter {
             sender = MessageUtil.escapeMiniTokens(sender);
             text = MessageUtil.escapeMiniTokens(text);
         }
-        return MessageUtil.toComponent(format.replace("%name%", sender).replace("%username%", sender).replace("%userid%", "").replace("%message%", text), legacy);
+        return MessageUtil.toComponent(format.replace("%name%", sender).replace("%username%", sender).replace("%linkedname%", sender).replace("%userid%", "").replace("%message%", text), legacy);
     }
 
     public static Component toMinecraft(Message message) {
@@ -578,13 +578,11 @@ public class DiscordChatListener extends ListenerAdapter {
                 ? str -> str
                 : str -> str.replaceAll("([<>])", "\\\\$1");
 
-        OfflinePlayer authorPlayer = null;
-        UUID authorLinkedUuid = DiscordSRV.getPlugin().getAccountLinkManager().getUuid(event.getAuthor().getId());
-        if (authorLinkedUuid != null) authorPlayer = Bukkit.getOfflinePlayer(authorLinkedUuid);
+        OfflinePlayer authorPlayer = getLinkedPlayer(event.getAuthor().getId());
         input = PlaceholderUtil.replacePlaceholders(input, authorPlayer);
 
         return input.replace("%channelname%", DiscordUtil.getTextChannel(event.getChannel()).getName())
-                .replace("%linkedname%", authorPlayer != null && authorPlayer.getName() != null ? authorPlayer.getName() : "%name%")
+                .replace("%linkedname%", linkedNameOrUsername(authorPlayer))
                 .replace("%name%", escape.apply(MessageUtil.strip(event.getMember() != null ? event.getMember().getEffectiveName() : event.getAuthor().getEffectiveName())))
                 .replace("%username%", escape.apply(MessageUtil.strip(event.getAuthor().getName())))
                 .replace("%userid%", event.getAuthor().getId())
@@ -596,6 +594,16 @@ public class DiscordChatListener extends ListenerAdapter {
                 .replace("\\~", "~") // get rid of escaped characters, since Minecraft doesn't use markdown
                 .replace("\\*", "*") // get rid of escaped characters, since Minecraft doesn't use markdown
                 .replace("\\_", "_"); // get rid of escaped characters, since Minecraft doesn't use markdown
+    }
+
+    private static OfflinePlayer getLinkedPlayer(String discordId) {
+        UUID uuid = DiscordSRV.getPlugin().getAccountLinkManager().getUuid(discordId);
+        return uuid != null ? Bukkit.getOfflinePlayer(uuid) : null;
+    }
+
+    private static String linkedNameOrUsername(OfflinePlayer player) {
+        String name = player != null ? player.getName() : null;
+        return name != null ? name : "%username%";
     }
 
     private String replaceReplyPlaceholders(String format, Message repliedMessage) {
@@ -612,6 +620,10 @@ public class DiscordChatListener extends ListenerAdapter {
                 : str -> str.replaceAll("([<>])", "\\\\$1");
 
         final String repliedUserName = repliedMessage.getMember() != null ? repliedMessage.getMember().getEffectiveName() : repliedMessage.getAuthor().getEffectiveName();
+
+        if (format.contains("%linkedname%")) {
+            format = format.replace("%linkedname%", linkedNameOrUsername(repliedMessage.isWebhookMessage() ? null : getLinkedPlayer(repliedMessage.getAuthor().getId())));
+        }
 
         return format.replace("%name%", escape.apply(MessageUtil.strip(repliedUserName)))
                 .replace("%username%", escape.apply(MessageUtil.strip(repliedMessage.getAuthor().getName())))

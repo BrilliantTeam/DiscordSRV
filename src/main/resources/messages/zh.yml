@@ -43,6 +43,8 @@
 #                   範例:NotchIsMe
 # %username%:      在Discord上被回復的用戶的用戶名
 #                   範例:缺口
+# %linkedname%:    被回覆者有連結帳號時為 Minecraft 名稱，否則為 Discord 使用者名稱
+#                   範例: Notch
 # %userid%:        the ID of the user that is being replied to on Discord
 #                   example: 1081004946872352958
 # %message%:       要回復的消息內容
@@ -99,7 +101,7 @@ MinecraftChatToDiscordReplyFormat: "-# ┌ %sender%：%message%"
 # 以下兩項用於 VentureChat 設定 discord_thread: true 的頻道，每則遊戲訊息會在 Discord 開一個討論串
 # MinecraftChatToDiscordThreadMessage: 開啟討論串後的第一則說明，%name% 為發送者名稱
 # DiscordToMinecraftThreadMessageFormat: 討論串訊息在遊戲內的格式，只有開啟討論串或在串內發言過的玩家看得到
-#   %linkedname%: 有連結帳號時為 Minecraft 名稱，否則為 Discord 名稱；其他佔位符同 DiscordToMinecraftChatMessageFormat
+#   %linkedname%: 有連結帳號時為 Minecraft 名稱，否則為 Discord 使用者名稱；其他佔位符同 DiscordToMinecraftChatMessageFormat
 MinecraftChatToDiscordThreadMessage: "> 此串為您的交易宣傳發言可利用的討論串，\n> 有關的交易宣傳內容都可以在此串利用，\n> 給予玩家一個專屬的空間討論，避免玩家使用錯誤頻道。\n-# 若有私下交易需求，請私下聯繫` %name% `。"
 DiscordToMinecraftThreadMessageFormat: "%reply%&7｜&b群組討論串&7｜&f%linkedname%&7：\n&8&f%message%"
 

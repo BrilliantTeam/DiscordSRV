@@ -43,6 +43,8 @@
 #                   example: NotchIsMe
 # %username%:      the username of the user that is being replied to on Discord
 #                   example: Notch
+# %linkedname%:    the Minecraft name of the user that is being replied to when linked, Discord username otherwise
+#                   example: Notch
 # %userid%:        the ID of the user that is being replied to on Discord
 #                   example: 1081004946872352958
 # %message%:       the content of the message that is being replied to
@@ -100,7 +102,7 @@ MinecraftChatToDiscordReplyFormat: "-# ┌ %sender%: %message%"
 # Used by VentureChat channels with discord_thread: true, every message in game opens a Discord thread
 # MinecraftChatToDiscordThreadMessage: first message of the thread, %name% is the name of the sender
 # DiscordToMinecraftThreadMessageFormat: format of thread messages in game, only shown to players who opened the thread or wrote in it
-#   %linkedname%: Minecraft name when linked, Discord name otherwise; also supports the placeholders of DiscordToMinecraftChatMessageFormat
+#   %linkedname%: Minecraft name when linked, Discord username otherwise; also supports the placeholders of DiscordToMinecraftChatMessageFormat
 MinecraftChatToDiscordThreadMessage: "-# Reply here to talk with ` %name% `."
 DiscordToMinecraftThreadMessageFormat: "%reply%&7[&bThread&7] &f%linkedname%&7: &f%message%"
 
