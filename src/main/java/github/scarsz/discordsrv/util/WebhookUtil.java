@@ -34,6 +34,7 @@ import net.dv8tion.jda.api.utils.messages.MessageRequest;
 import okhttp3.*;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.json.JSONArray;
@@ -379,7 +380,7 @@ public class WebhookUtil {
                     username = username
                             .replaceAll("(?i)(cly)d(e)", "$1*$2")
                             .replaceAll("(?i)(d)i(scord)", "$1*$2");
-                    if (!username.equals(webName) && loggedBannedWords) {
+                    if (!username.equals(webName) && !loggedBannedWords) {
                         DiscordSRV.info("Some webhook usernames are being altered to remove blocked words (eg. Clyde and Discord)");
                         loggedBannedWords = true;
                     }
@@ -532,10 +533,17 @@ public class WebhookUtil {
 
             // Check if we have permission guild-wide
             List<Webhook> result;
-            if (guild.getSelfMember().hasPermission(Permission.MANAGE_WEBHOOKS)) {
-                result = guild.retrieveWebhooks().complete();
-            } else {
-                result = channel.retrieveWebhooks().complete();
+            try {
+                if (guild.getSelfMember().hasPermission(Permission.MANAGE_WEBHOOKS)) {
+                    result = guild.retrieveWebhooks().complete();
+                } else {
+                    result = channel.retrieveWebhooks().complete();
+                }
+            } catch (RuntimeException e) {
+                if (!DiscordUtil.isTransientRestFailure(e)) throw e;
+                DiscordSRV.warning("Couldn't retrieve webhooks for #" + channel.getName() + " (" + e.getMessage() + "), dropping this message. This is either a issue on Discord's end or with your server's connection");
+                DiscordSRV.debug(Debug.MINECRAFT_TO_DISCORD, ExceptionUtils.getStackTrace(e));
+                return null;
             }
 
             result.stream()
